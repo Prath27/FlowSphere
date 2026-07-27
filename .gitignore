@@ -1,0 +1,69 @@
+# ==============================================================================
+# FLOWSPHERE - GITIGNORE CONFIGURATION
+# ==============================================================================
+
+# Python Environments & Cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+.venv
+
+# Virtual Environment & Package Manager Cache
+.uv/
+pip-log.txt
+pip-delete-this-directory.txt
+
+# PySpark & Local Data Lake Out
+data/bronze/*
+data/silver/*
+data/gold/*
+data/quarantine/*
+data/exports/*
+data/powerbi_export.csv
+data/spark_warehouse/
+data/*.db
+*.parquet
+*.csv
+
+# Exceptions: Keep directory structure
+!data/.gitkeep
+!data/bronze/.gitkeep
+!data/silver/.gitkeep
+!data/gold/.gitkeep
+!data/quarantine/.gitkeep
+!data/exports/.gitkeep
+
+# Machine Learning Model Artifacts & Cache
+models/*.joblib
+models/*.pkl
+models/*.onnx
+
+# Environment Variables & Secrets
+.env.local
+*.pem
+*.key
+.env
+.env.*
+!.env.example
+
+# Logs & Temporary Execution Files
+logs/
+*.log
+*.sqlite
+tests/temp_quarantine/
+
+# Docker Container Build Output
+.docker/
+
+# IDE & Editor Configurations
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
