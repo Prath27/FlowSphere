@@ -120,7 +120,7 @@ FlowSphere/
 
 ```bash
 # 1. Clone repository
-git clone https://github.com/FlowSphere/FlowSphere.git
+git clone https://github.com/Prath27/FlowSphere.git
 cd FlowSphere
 
 # 2. Set up virtual environment
