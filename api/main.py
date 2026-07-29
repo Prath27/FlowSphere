@@ -118,8 +118,20 @@ class JourneyRequest(BaseModel):
     destination: str = Field(..., example="Lower Parel")
 
 
+from fastapi.responses import FileResponse, HTMLResponse
+
+@app.get("/", response_class=HTMLResponse)
+@app.get("/ui", response_class=HTMLResponse)
+def serve_dashboard_ui():
+    """Serves the FlowSphere Real-Time Interactive Web Control Room UI."""
+    html_path = PROJECT_ROOT / "powerbi" / "dashboard.html"
+    if html_path.exists():
+        return FileResponse(html_path)
+    return HTMLResponse("<h1>FlowSphere Control Room</h1><p>dashboard.html not found</p>")
+
+
 # 1. Health Check Endpoint
-@app.get("/")
+@app.get("/api/v1/health")
 def get_system_health():
     """System health check and platform operational status."""
     return {

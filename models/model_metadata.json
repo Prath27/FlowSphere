@@ -1,6 +1,10 @@
 {
-  "trained_at_utc": "2026-07-27T12:29:00.328175+00:00",
+  "trained_at_utc": "2026-07-29T04:36:34.842988+00:00",
   "model_version": "v2.0.0",
+  "mlflow_tracking_uri": "databricks",
+  "databricks_host": "https://dbc-a809e263-ae1f.cloud.databricks.com",
+  "speed_model_registry": "flowsphere.gold.mumbai_speed_rf",
+  "aqi_model_registry": "flowsphere.gold.mumbai_aqi_xgboost",
   "dataset_rows": 50,
   "speed_model": {
     "metrics": {

@@ -3,6 +3,11 @@ Bronze Layer Pipeline (Medallion Architecture).
 
 Ingests raw streaming JSON files/buffers from Kafka topics or local fallback storage,
 adds ingestion metadata, and converts raw payloads to partitioned Bronze Parquet datasets.
+
+Databricks Integration:
+    When DATABRICKS_HOST is set in .env, data is ALSO written to Delta tables in Unity Catalog:
+        flowsphere.bronze.traffic
+        flowsphere.bronze.weather
 """
 
 import sys
@@ -15,16 +20,54 @@ from pyspark.sql import functions as F
 from pyspark.sql.types import StructType, StructField, StringType, DoubleType, IntegerType, BooleanType, TimestampType
 
 # Resolve project root
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+try:
+    PROJECT_ROOT = Path(__file__).resolve().parent.parent
+except NameError:
+    curr = Path.cwd().resolve()
+    if (curr / "config").exists():
+        PROJECT_ROOT = curr
+    elif (curr.parent / "config").exists():
+        PROJECT_ROOT = curr.parent
+    elif Path("/Workspace/FlowSphere").exists():
+        PROJECT_ROOT = Path("/Workspace/FlowSphere")
+    else:
+        PROJECT_ROOT = curr
+
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from config.settings import settings
-from utils.logger import get_logger
-from utils.exceptions import SparkETLException
-from spark.spark_session import SparkSessionManager
+# Safe imports with fallbacks for Databricks Notebook environment
+try:
+    from config.settings import settings
+except Exception:
+    class _SettingsFallback:
+        KAFKA_TOPICS = {"traffic_raw": "traffic-raw-events", "weather_raw": "weather-raw-events"}
+        STORAGE_CONFIG = {"local": {"bronze_dir": "data/bronze"}}
+        LOCATIONS = [{"name": "Mumbai", "lat": 19.0760, "lon": 72.8777}]
+    settings = _SettingsFallback()
 
-logger = get_logger("BronzePipeline")
+try:
+    from utils.logger import get_logger
+    logger = get_logger("BronzePipeline")
+except Exception:
+    import logging
+    logging.basicConfig(level=logging.INFO, format="[%(asctime)s] [%(levelname)s] [%(name)s] - %(message)s")
+    logger = logging.getLogger("BronzePipeline")
+
+try:
+    from utils.exceptions import SparkETLException
+except Exception:
+    class SparkETLException(Exception):
+        def __init__(self, msg, original_exception=None):
+            super().__init__(f"{msg} | {original_exception}" if original_exception else msg)
+
+try:
+    from spark.spark_session import SparkSessionManager
+except Exception:
+    class SparkSessionManager:
+        @staticmethod
+        def get_spark_session():
+            return SparkSession.builder.appName("FlowSphere-Bronze").getOrCreate()
 
 
 class BronzePipeline:
@@ -77,6 +120,15 @@ class BronzePipeline:
                 .parquet(str(output_dir))
             )
 
+            # ── Databricks Delta Write (when configured) ──────────────────
+            if _DATABRICKS_AVAILABLE:
+                try:
+                    delta_writer = DeltaTableWriter()
+                    delta_writer.write_bronze_traffic(bronze_df, mode="append")
+                    logger.info("[OK] Bronze Traffic also written to Databricks Delta table")
+                except Exception as db_err:
+                    logger.warning(f"Databricks write skipped (non-critical): {db_err}")
+
             logger.info(f"Successfully processed {bronze_df.count()} Bronze Traffic records!")
             return bronze_df
 
@@ -120,6 +172,15 @@ class BronzePipeline:
                 .partitionBy("city_name")
                 .parquet(str(output_dir))
             )
+
+            # ── Databricks Delta Write (when configured) ──────────────────
+            if _DATABRICKS_AVAILABLE:
+                try:
+                    delta_writer = DeltaTableWriter()
+                    delta_writer.write_bronze_weather(bronze_df, mode="append")
+                    logger.info("[OK] Bronze Weather also written to Databricks Delta table")
+                except Exception as db_err:
+                    logger.warning(f"Databricks write skipped (non-critical): {db_err}")
 
             logger.info(f"Successfully processed {bronze_df.count()} Bronze Weather records!")
             return bronze_df

@@ -15,7 +15,10 @@ from utils.exceptions import TrafficPlatformException
 logger = get_logger("ConfigSettings")
 
 # Resolve Base Project Directory
-BASE_DIR = Path(__file__).resolve().parent.parent
+try:
+    BASE_DIR = Path(__file__).resolve().parent.parent
+except NameError:
+    BASE_DIR = Path.cwd()
 ENV_PATH = BASE_DIR / ".env"
 CONFIG_YAML_PATH = BASE_DIR / "config" / "config.yaml"
 
@@ -39,14 +42,27 @@ class Settings:
 
     def _load_config(self):
         """Loads config.yaml and environment variables into memory."""
-        if not CONFIG_YAML_PATH.exists():
-            raise TrafficPlatformException(f"Configuration file not found at: {CONFIG_YAML_PATH}")
+        if CONFIG_YAML_PATH.exists():
+            try:
+                with open(CONFIG_YAML_PATH, "r", encoding="utf-8") as f:
+                    self._yaml_data = yaml.safe_load(f) or {}
+            except Exception as e:
+                logger.warning(f"Failed to parse config.yaml ({e}). Using default settings.")
+                self._yaml_data = {}
+        else:
+            logger.info("config.yaml not found on filesystem. Utilizing default FlowSphere configuration settings.")
+            self._yaml_data = {}
 
-        try:
-            with open(CONFIG_YAML_PATH, "r", encoding="utf-8") as f:
-                self._yaml_data = yaml.safe_load(f)
-        except Exception as e:
-            raise TrafficPlatformException("Failed to parse config.yaml", original_exception=e)
+        # Fill missing values with robust FlowSphere defaults
+        self._yaml_data.setdefault("app", {"name": "FlowSphere", "title": "Mumbai Smart Mobility & Environmental Analytics Platform"})
+        self._yaml_data.setdefault("locations", [{"name": "Mumbai", "lat": 19.0760, "lon": 72.8777}])
+        self._yaml_data.setdefault("kafka", {
+            "bootstrap_servers": "13.217.6.185:9092",
+            "topics": {"traffic_raw": "traffic-raw-events", "weather_raw": "weather-raw-events"}
+        })
+        self._yaml_data.setdefault("spark", {"app_name": "FlowSphere-ETL"})
+        self._yaml_data.setdefault("storage", {"local": {"bronze_dir": "data/bronze", "silver_dir": "data/silver", "gold_dir": "data/gold"}})
+        self._yaml_data.setdefault("ml", {"speed_model": "models/speed_rf.joblib", "aqi_model": "models/aqi_xgb.joblib"})
 
         # 1. API Keys & Secrets from .env
         self.TOMTOM_API_KEY = os.getenv("TOMTOM_API_KEY", "")

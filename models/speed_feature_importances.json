@@ -1,0 +1,15 @@
+{
+  "avg_free_flow_speed": 0.4327,
+  "speed_lag_2": 0.1587,
+  "avg_current_speed": 0.1327,
+  "speed_lag_1": 0.1206,
+  "speed_rolling_avg_3": 0.0946,
+  "hour": 0.0192,
+  "speed_ratio": 0.0144,
+  "avg_humidity": 0.0138,
+  "avg_temperature": 0.0114,
+  "avg_aqi": 0.001,
+  "is_peak_hour": 0.001,
+  "day_of_week": 0.0,
+  "is_weekend": 0.0
+}

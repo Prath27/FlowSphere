@@ -4,6 +4,11 @@ Gold Layer Pipeline (Medallion Architecture).
 Joins Silver Traffic and Silver Weather datasets on city and hourly timestamps,
 engineers machine learning features, and generates aggregated business KPIs.
 Persists curated Parquet tables to data/gold/.
+
+Databricks Integration:
+    When DATABRICKS_HOST is set in .env, data is ALSO written to Delta tables:
+        flowsphere.gold.feature_mart
+        flowsphere.gold.analytics
 """
 
 import sys
@@ -15,14 +20,63 @@ from pyspark.sql import SparkSession, DataFrame
 from pyspark.sql import functions as F
 
 # Resolve project root
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+try:
+    PROJECT_ROOT = Path(__file__).resolve().parent.parent
+except NameError:
+    curr = Path.cwd().resolve()
+    if (curr / "config").exists():
+        PROJECT_ROOT = curr
+    elif (curr.parent / "config").exists():
+        PROJECT_ROOT = curr.parent
+    elif Path("/Workspace/FlowSphere").exists():
+        PROJECT_ROOT = Path("/Workspace/FlowSphere")
+    else:
+        PROJECT_ROOT = curr
+
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from config.settings import settings
-from utils.logger import get_logger
-from utils.exceptions import SparkETLException
-from spark.spark_session import SparkSessionManager
+# Safe imports with fallbacks for Databricks Notebook environment
+try:
+    from config.settings import settings
+except Exception:
+    class _SettingsFallback:
+        STORAGE_CONFIG = {"local": {"gold_dir": "data/gold"}}
+        LOCATIONS = [{"name": "Mumbai", "lat": 19.0760, "lon": 72.8777}]
+    settings = _SettingsFallback()
+
+try:
+    from utils.logger import get_logger
+except Exception:
+    import logging
+    def get_logger(name="GoldPipeline"):
+        logging.basicConfig(level=logging.INFO, format="[%(asctime)s] [%(levelname)s] [%(name)s] - %(message)s")
+        return logging.getLogger(name)
+
+logger = get_logger("GoldPipeline")
+
+try:
+    from utils.exceptions import SparkETLException
+except Exception:
+    class SparkETLException(Exception):
+        def __init__(self, msg, original_exception=None):
+            super().__init__(f"{msg} | {original_exception}" if original_exception else msg)
+
+try:
+    from spark.spark_session import SparkSessionManager
+except Exception:
+    class SparkSessionManager:
+        @staticmethod
+        def get_spark_session():
+            return SparkSession.builder.appName("FlowSphere-Gold").getOrCreate()
+
+# Databricks integration (optional — only active when DATABRICKS_HOST is configured)
+try:
+    from databricks.config import db_config
+    from databricks.delta_writer import DeltaTableWriter
+    _DATABRICKS_AVAILABLE = db_config.is_configured
+except Exception:
+    _DATABRICKS_AVAILABLE = False
 
 logger = get_logger("GoldPipeline")
 
@@ -134,6 +188,15 @@ class GoldPipeline:
                 .parquet(str(gold_feature_mart_dir))
             )
 
+            # ── Databricks Delta Write: Feature Mart ────────────────────
+            if _DATABRICKS_AVAILABLE:
+                try:
+                    delta_writer = DeltaTableWriter()
+                    delta_writer.write_gold_feature_mart(feature_df, mode="overwrite")
+                    logger.info("[OK] Gold Feature Mart also written to Databricks Delta table")
+                except Exception as db_err:
+                    logger.warning(f"Databricks feature mart write skipped (non-critical): {db_err}")
+
             # 5. Compute Business Analytics Aggregations (KPI Summaries for Power BI)
             analytics_df = (
                 feature_df
@@ -161,6 +224,15 @@ class GoldPipeline:
                 .partitionBy("city_name")
                 .parquet(str(gold_analytics_dir))
             )
+
+            # ── Databricks Delta Write: Analytics ──────────────────────
+            if _DATABRICKS_AVAILABLE:
+                try:
+                    delta_writer = DeltaTableWriter()
+                    delta_writer.write_gold_analytics(analytics_df, mode="overwrite")
+                    logger.info("[OK] Gold Analytics also written to Databricks Delta table")
+                except Exception as db_err:
+                    logger.warning(f"Databricks analytics write skipped (non-critical): {db_err}")
 
             logger.info(f"Successfully generated Gold Layer! Feature Mart: {feature_df.count()} rows | Analytics Summary: {analytics_df.count()} rows.")
             return feature_df, analytics_df
